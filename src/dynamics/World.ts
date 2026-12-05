@@ -996,8 +996,9 @@ export class World {
       const activeA = bodyA.isAwake() && !bodyA.isStatic();
       const activeB = bodyB.isAwake() && !bodyB.isStatic();
 
-      // At least one body must be awake and it must be dynamic or kinematic.
-      if (activeA == false && activeB == false) {
+      // A powered roller can wake a sleeping partner through its fixture
+      // speed. Do not skip the contact before the drive is synchronized.
+      if (activeA == false && activeB == false && !this.wakePoweredContact(c)) {
         continue;
       }
 
@@ -1014,6 +1015,33 @@ export class World {
       // The contact persists.
       c.update(this);
     }
+  }
+
+  /**
+   * Wake a sleeping contact when one of its fixtures carries a non-zero
+   * roller speed. Returns true when the contact should still be updated.
+   *
+   * @internal
+   */
+  private wakePoweredContact(contact: Contact): boolean {
+    if (!contact.isTouching()) {
+      return false;
+    }
+
+    const fixtureA = contact.getFixtureA();
+    const fixtureB = contact.getFixtureB();
+    let powered = false;
+
+    if (fixtureA !== null && fixtureA.m_rollerSpeed !== 0) {
+      fixtureA.wakeRollerContacts();
+      powered = true;
+    }
+    if (fixtureB !== null && fixtureB.m_rollerSpeed !== 0) {
+      fixtureB.wakeRollerContacts();
+      powered = true;
+    }
+
+    return powered;
   }
 
   /** @internal */

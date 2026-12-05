@@ -134,7 +134,7 @@
   math.mod = mod;
   math.clamp = clamp;
   math.random = random;
-  var math_abs$9 = Math.abs;
+  var math_abs$a = Math.abs;
   var math_sqrt$5 = Math.sqrt;
   var math_max$8 = Math.max;
   var math_min$8 = Math.min;
@@ -418,7 +418,7 @@
         return Vec22.neo(-v3.x, -v3.y);
       };
       Vec22.abs = function(v3) {
-        return Vec22.neo(math_abs$9(v3.x), math_abs$9(v3.y));
+        return Vec22.neo(math_abs$a(v3.x), math_abs$a(v3.y));
       };
       Vec22.mid = function(v3, w) {
         return Vec22.neo((v3.x + w.x) * 0.5, (v3.y + w.y) * 0.5);
@@ -958,7 +958,7 @@
       return Pool2;
     })()
   );
-  var math_abs$8 = Math.abs;
+  var math_abs$9 = Math.abs;
   var math_max$6 = Math.max;
   var TreeNode = (
     /** @class */
@@ -1337,7 +1337,7 @@
           if (node.height <= 1) {
             continue;
           }
-          var balance = math_abs$8(node.child2.height - node.child1.height);
+          var balance = math_abs$9(node.child2.height - node.child1.height);
           maxBalance = math_max$6(maxBalance, balance);
         }
         this.iteratorPool.release(it);
@@ -1451,7 +1451,7 @@
           }
           var c2 = node.aabb.getCenter();
           var h = node.aabb.getExtents();
-          var separation = math_abs$8(Vec2.dot(v3, Vec2.sub(p1, c2))) - Vec2.dot(abs_v, h);
+          var separation = math_abs$9(Vec2.dot(v3, Vec2.sub(p1, c2))) - Vec2.dot(abs_v, h);
           if (separation > 0) {
             continue;
           }
@@ -2202,6 +2202,13 @@
     filterCategoryBits: 1,
     filterMaskBits: 65535
   };
+  function resolveRollerSpeed(def) {
+    var speed = typeof def.rollerSpeed === "number" ? def.rollerSpeed : typeof def.conveyorSpeed === "number" ? def.conveyorSpeed : typeof def.beltSpeed === "number" ? def.beltSpeed : typeof def.tangentSpeed === "number" ? def.tangentSpeed : typeof def.speed === "number" ? def.speed : 0;
+    return Number.isFinite(speed) ? speed : 0;
+  }
+  function hasRollerSpeedDef(def) {
+    return Object.prototype.hasOwnProperty.call(def, "rollerSpeed") || Object.prototype.hasOwnProperty.call(def, "conveyorSpeed") || Object.prototype.hasOwnProperty.call(def, "beltSpeed") || Object.prototype.hasOwnProperty.call(def, "tangentSpeed") || Object.prototype.hasOwnProperty.call(def, "speed");
+  }
   var FixtureProxy = (
     /** @class */
     /* @__PURE__ */ (function() {
@@ -2229,6 +2236,8 @@
         this.m_body = body;
         this.m_friction = def.friction;
         this.m_restitution = def.restitution;
+        this.m_rollerSpeed = resolveRollerSpeed(def);
+        this.m_rollerSpeedConfigured = hasRollerSpeedDef(def);
         this.m_density = def.density;
         this.m_isSensor = def.isSensor;
         this.m_filterGroupIndex = def.filterGroupIndex;
@@ -2247,6 +2256,20 @@
           this.style = def.style;
         }
       }
+      Object.defineProperty(Fixture2.prototype, "rollerSpeed", {
+        /**
+         * The powered roller/conveyor speed in meters per second. Assigning to this
+         * property is equivalent to calling {@link Fixture.setRollerSpeed}.
+         */
+        get: function() {
+          return this.m_rollerSpeed;
+        },
+        set: function(speed) {
+          this.setRollerSpeed(speed);
+        },
+        enumerable: false,
+        configurable: true
+      });
       Fixture2.prototype._reset = function() {
         var body = this.getBody();
         var broadPhase = body.m_world.m_broadPhase;
@@ -2265,6 +2288,7 @@
         return {
           friction: this.m_friction,
           restitution: this.m_restitution,
+          rollerSpeed: this.m_rollerSpeed,
           density: this.m_density,
           isSensor: this.m_isSensor,
           filterGroupIndex: this.m_filterGroupIndex,
@@ -2322,6 +2346,69 @@
       };
       Fixture2.prototype.setRestitution = function(restitution) {
         this.m_restitution = restitution;
+      };
+      Fixture2.prototype.getRollerSpeed = function() {
+        return this.m_rollerSpeed;
+      };
+      Fixture2.prototype.setRollerSpeed = function(speed) {
+        var nextSpeed = Number.isFinite(speed) ? speed : 0;
+        this.m_rollerSpeedConfigured = true;
+        if (this.m_rollerSpeed === nextSpeed) {
+          this.wakeRollerContacts();
+          return;
+        }
+        this.m_rollerSpeed = nextSpeed;
+        this.wakeRollerContacts();
+      };
+      Fixture2.prototype.getConveyorSpeed = function() {
+        return this.getRollerSpeed();
+      };
+      Fixture2.prototype.setConveyorSpeed = function(speed) {
+        this.setRollerSpeed(speed);
+      };
+      Fixture2.prototype.getBeltSpeed = function() {
+        return this.getRollerSpeed();
+      };
+      Fixture2.prototype.setBeltSpeed = function(speed) {
+        this.setRollerSpeed(speed);
+      };
+      Fixture2.prototype.getTangentSpeed = function() {
+        return this.getRollerSpeed();
+      };
+      Fixture2.prototype.setTangentSpeed = function(speed) {
+        this.setRollerSpeed(speed);
+      };
+      Fixture2.prototype.getSpeed = function() {
+        return this.getRollerSpeed();
+      };
+      Fixture2.prototype.setSpeed = function(speed) {
+        this.setRollerSpeed(speed);
+      };
+      Fixture2.prototype.wakeRollerContacts = function() {
+        var body = this.m_body;
+        if (body === null || body === void 0) {
+          return;
+        }
+        body.setAwake(true);
+        var world = body.m_world;
+        if (world === null || world === void 0) {
+          return;
+        }
+        for (var contact = world.getContactList(); contact !== null; contact = contact.getNext()) {
+          var fixtureA = contact.getFixtureA();
+          var fixtureB = contact.getFixtureB();
+          if (fixtureA !== this && fixtureB !== this) {
+            continue;
+          }
+          if (!contact.isTouching()) {
+            continue;
+          }
+          var otherFixture = fixtureA === this ? fixtureB : fixtureA;
+          var otherBody = otherFixture === null || otherFixture === void 0 ? void 0 : otherFixture.getBody();
+          if (otherBody !== null && otherBody !== void 0 && !otherBody.isStatic()) {
+            otherBody.setAwake(true);
+          }
+        }
       };
       Fixture2.prototype.testPoint = function(p) {
         return this.m_shape.testPoint(this.m_body.getTransform(), p);
@@ -3250,7 +3337,7 @@
         plusScaleVec2(output2.pointA, rA2, normal$4);
         minusScaleVec2(output2.pointB, rB2, normal$4);
       } else {
-        var p = subVec2(temp$5, output2.pointA, output2.pointB);
+        var p = combine2Vec2(temp$5, 0.5, output2.pointA, 0.5, output2.pointB);
         copyVec2(output2.pointA, p);
         copyVec2(output2.pointB, p);
         output2.distance = 0;
@@ -3754,7 +3841,7 @@
     output2.iterations = iter;
     return true;
   };
-  var math_abs$7 = Math.abs;
+  var math_abs$8 = Math.abs;
   var math_max$3 = Math.max;
   var TOIInput = (
     /** @class */
@@ -3902,7 +3989,7 @@
           ++rootIterCount;
           ++stats.toiRootIters;
           var s3 = separationFunction.evaluate(t);
-          if (math_abs$7(s3 - target) < tolerance) {
+          if (math_abs$8(s3 - target) < tolerance) {
             t2 = t;
             break;
           }
@@ -4089,7 +4176,7 @@
   var separationFunction = new SeparationFunction();
   TimeOfImpact.Input = TOIInput;
   TimeOfImpact.Output = TOIOutput;
-  var math_abs$6 = Math.abs;
+  var math_abs$7 = Math.abs;
   var math_sqrt$3 = Math.sqrt;
   var math_min$5 = Math.min;
   var TimeStep = (
@@ -4342,7 +4429,7 @@
           }
           var rotation2 = h * w;
           if (rotation2 * rotation2 > SettingsInternal.maxRotationSquared) {
-            var ratio = SettingsInternal.maxRotation / math_abs$6(rotation2);
+            var ratio = SettingsInternal.maxRotation / math_abs$7(rotation2);
             w *= ratio;
           }
           plusScaleVec2(c, h, v);
@@ -4633,7 +4720,7 @@
           }
           var rotation2 = h * w;
           if (rotation2 * rotation2 > SettingsInternal.maxRotationSquared) {
-            var ratio = SettingsInternal.maxRotation / math_abs$6(rotation2);
+            var ratio = SettingsInternal.maxRotation / math_abs$7(rotation2);
             w *= ratio;
           }
           plusScaleVec2(c, h, v);
@@ -5141,6 +5228,7 @@
   var P1 = vec2(0, 0);
   var P2 = vec2(0, 0);
   var temp$2 = vec2(0, 0);
+  var rollerDirection = vec2(0, 0);
   var Contact = (
     /** @class */
     (function() {
@@ -5385,6 +5473,50 @@
       Contact2.prototype.getTangentSpeed = function() {
         return this.m_tangentSpeed;
       };
+      Contact2.prototype.syncFixtureRollerSpeed = function(touching) {
+        if (!touching || this.m_manifold.pointCount === 0) {
+          return;
+        }
+        var fixtureA = this.m_fixtureA;
+        var fixtureB = this.m_fixtureB;
+        if (fixtureA === null || fixtureB === null) {
+          return;
+        }
+        var rollerFixture = null;
+        if (fixtureA.m_rollerSpeedConfigured) {
+          rollerFixture = fixtureA;
+        } else if (fixtureB.m_rollerSpeedConfigured) {
+          rollerFixture = fixtureB;
+        }
+        if (rollerFixture === null) {
+          return;
+        }
+        var rollerSpeed = rollerFixture.m_rollerSpeed;
+        var rollerBody = rollerFixture.m_body;
+        var rollerShape = rollerFixture.m_shape;
+        var bodyA = fixtureA.m_body;
+        var bodyB = fixtureB.m_body;
+        if (rollerBody === null || rollerShape === null || bodyA === null || bodyB === null) {
+          return;
+        }
+        setVec2(rollerDirection, 1, 0);
+        if (rollerShape.m_type === "edge") {
+          var edgeShape = rollerShape;
+          subVec2(rollerDirection, edgeShape.m_vertex2, edgeShape.m_vertex1);
+          if (lengthSqrVec2(rollerDirection) > EPSILON * EPSILON) {
+            normalizeVec2(rollerDirection);
+          } else {
+            setVec2(rollerDirection, 1, 0);
+          }
+        }
+        copyVec2(temp$2, rollerDirection);
+        rotVec2(rollerDirection, rollerBody.m_xf.q, temp$2);
+        worldManifold.recycle();
+        this.m_manifold.getWorldManifold(worldManifold, bodyA.m_xf, fixtureA.m_shape.m_radius, bodyB.m_xf, fixtureB.m_shape.m_radius);
+        crossVec2Num(tangent$1, worldManifold.normal, 1);
+        var alignment = dotVec2(rollerDirection, tangent$1);
+        this.m_tangentSpeed = rollerSpeed * alignment;
+      };
       Contact2.prototype.evaluate = function(manifold, xfA2, xfB2) {
         var fixtureA = this.m_fixtureA;
         var fixtureB = this.m_fixtureB;
@@ -5440,6 +5572,7 @@
             bodyB.setAwake(true);
           }
         }
+        this.syncFixtureRollerSpeed(touching);
         this.m_touchingFlag = touching;
         var hasListener = typeof listener === "object" && listener !== null;
         if (!wasTouching && touching && hasListener) {
@@ -6434,7 +6567,7 @@
           }
           var activeA = bodyA.isAwake() && !bodyA.isStatic();
           var activeB = bodyB.isAwake() && !bodyB.isStatic();
-          if (activeA == false && activeB == false) {
+          if (activeA == false && activeB == false && !this.wakePoweredContact(c2)) {
             continue;
           }
           var proxyIdA = fixtureA.m_proxies[indexA].proxyId;
@@ -6446,6 +6579,23 @@
           }
           c2.update(this);
         }
+      };
+      World2.prototype.wakePoweredContact = function(contact) {
+        if (!contact.isTouching()) {
+          return false;
+        }
+        var fixtureA = contact.getFixtureA();
+        var fixtureB = contact.getFixtureB();
+        var powered = false;
+        if (fixtureA !== null && fixtureA.m_rollerSpeed !== 0) {
+          fixtureA.wakeRollerContacts();
+          powered = true;
+        }
+        if (fixtureB !== null && fixtureB.m_rollerSpeed !== 0) {
+          fixtureB.wakeRollerContacts();
+          powered = true;
+        }
+        return powered;
       };
       World2.prototype.destroyContact = function(contact) {
         if (contact.m_prev) {
@@ -6993,6 +7143,7 @@
   );
   var math_max$1 = Math.max;
   var math_min$3 = Math.min;
+  var math_abs$6 = Math.abs;
   var temp$1 = vec2(0, 0);
   var e$1 = vec2(0, 0);
   var e1$1 = vec2(0, 0);
@@ -7110,10 +7261,11 @@
             var r = Vec2.sub(ps[ie2], ps[hull[m]]);
             var v3 = Vec2.sub(ps[j], ps[hull[m]]);
             var c2 = Vec2.crossVec2Vec2(r, v3);
-            if (c2 < 0) {
+            var tolerance = EPSILON * r.length() * v3.length();
+            if (c2 < -tolerance) {
               ie2 = j;
             }
-            if (c2 === 0 && v3.lengthSquared() > r.lengthSquared()) {
+            if (math_abs$6(c2) <= tolerance && v3.lengthSquared() > r.lengthSquared()) {
               ie2 = j;
             }
           }

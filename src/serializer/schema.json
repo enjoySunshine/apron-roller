@@ -62,6 +62,7 @@
       "properties": {
         "friction": { "type": "number" },
         "restitution": { "type": "number" },
+        "rollerSpeed": { "type": "number" },
         "density": { "type": "number" },
         "isSensor": { "type": "boolean" },
         "filterGroupIndex": { "type": "number" },

@@ -38,6 +38,22 @@ export interface FixtureOpt {
    */
   restitution?: number;
   /**
+   * The speed of a powered roller or conveyor surface attached to this
+   * fixture, in meters per second. Positive follows the fixture's surface
+   * direction (for an edge, from `vertex1` to `vertex2`). Friction couples
+   * contacting bodies to this speed. The value is serialized with the
+   * fixture and can be changed after the world has been created.
+   */
+  rollerSpeed?: number;
+  /** Alias for {@link FixtureOpt.rollerSpeed}. */
+  conveyorSpeed?: number;
+  /** Alias for {@link FixtureOpt.rollerSpeed}. */
+  beltSpeed?: number;
+  /** Alias for {@link FixtureOpt.rollerSpeed}; uses contact tangent terminology. */
+  tangentSpeed?: number;
+  /** Generic alias for {@link FixtureOpt.rollerSpeed}. */
+  speed?: number;
+  /**
    * The density, usually in kg/m^2
    */
   density?: number;
@@ -80,6 +96,34 @@ export interface FixtureDef extends FixtureOpt {
   filterMaskBits: 0xffff,
 };
 
+/** @internal */
+function resolveRollerSpeed(def: FixtureOpt): number {
+  const speed =
+    typeof def.rollerSpeed === "number"
+      ? def.rollerSpeed
+      : typeof def.conveyorSpeed === "number"
+        ? def.conveyorSpeed
+        : typeof def.beltSpeed === "number"
+          ? def.beltSpeed
+          : typeof def.tangentSpeed === "number"
+            ? def.tangentSpeed
+            : typeof def.speed === "number"
+              ? def.speed
+              : 0;
+  return Number.isFinite(speed) ? speed : 0;
+}
+
+/** @internal */
+function hasRollerSpeedDef(def: FixtureOpt): boolean {
+  return (
+    Object.prototype.hasOwnProperty.call(def, "rollerSpeed") ||
+    Object.prototype.hasOwnProperty.call(def, "conveyorSpeed") ||
+    Object.prototype.hasOwnProperty.call(def, "beltSpeed") ||
+    Object.prototype.hasOwnProperty.call(def, "tangentSpeed") ||
+    Object.prototype.hasOwnProperty.call(def, "speed")
+  );
+}
+
 /**
  * This proxy is used internally to connect shape children to the broad-phase.
  */
@@ -107,6 +151,8 @@ export class Fixture {
   /** @internal */ m_body: Body;
   /** @internal */ m_friction: number;
   /** @internal */ m_restitution: number;
+  /** @internal */ m_rollerSpeed: number;
+  /** @internal */ m_rollerSpeedConfigured: boolean;
   /** @internal */ m_density: number;
   /** @internal */ m_isSensor: boolean;
   /** @internal */ m_filterGroupIndex: number;
@@ -143,6 +189,8 @@ export class Fixture {
 
     this.m_friction = def.friction;
     this.m_restitution = def.restitution;
+    this.m_rollerSpeed = resolveRollerSpeed(def);
+    this.m_rollerSpeedConfigured = hasRollerSpeedDef(def);
     this.m_density = def.density;
     this.m_isSensor = def.isSensor;
 
@@ -172,6 +220,18 @@ export class Fixture {
     }
   }
 
+  /**
+   * The powered roller/conveyor speed in meters per second. Assigning to this
+   * property is equivalent to calling {@link Fixture.setRollerSpeed}.
+   */
+  get rollerSpeed(): number {
+    return this.m_rollerSpeed;
+  }
+
+  set rollerSpeed(speed: number) {
+    this.setRollerSpeed(speed);
+  }
+
   /** @hidden Re-setup fixture. */
   _reset(): void {
     const body = this.getBody();
@@ -193,6 +253,7 @@ export class Fixture {
     return {
       friction: this.m_friction,
       restitution: this.m_restitution,
+      rollerSpeed: this.m_rollerSpeed,
       density: this.m_density,
       isSensor: this.m_isSensor,
 
@@ -327,6 +388,111 @@ export class Fixture {
    */
   setRestitution(restitution: number): void {
     this.m_restitution = restitution;
+  }
+
+  /**
+   * Get the speed of the powered roller or conveyor surface, in meters per
+   * second.
+   */
+  getRollerSpeed(): number {
+    return this.m_rollerSpeed;
+  }
+
+  /**
+   * Set the speed of the powered roller or conveyor surface, in meters per
+   * second. A non-zero speed wakes sleeping bodies that are touching this
+   * fixture so the new drive takes effect on the next simulation step.
+   */
+  setRollerSpeed(speed: number): void {
+    const nextSpeed = Number.isFinite(speed) ? speed : 0;
+    this.m_rollerSpeedConfigured = true;
+    if (this.m_rollerSpeed === nextSpeed) {
+      // Even if the stored value is unchanged, make sure a sleeping contact
+      // is eligible for the next step (for example after deserialization).
+      this.wakeRollerContacts();
+      return;
+    }
+    this.m_rollerSpeed = nextSpeed;
+    this.wakeRollerContacts();
+  }
+
+  /** Alias for {@link Fixture.getRollerSpeed}. */
+  getConveyorSpeed(): number {
+    return this.getRollerSpeed();
+  }
+
+  /** Alias for {@link Fixture.setRollerSpeed}. */
+  setConveyorSpeed(speed: number): void {
+    this.setRollerSpeed(speed);
+  }
+
+  /** Alias for {@link Fixture.getRollerSpeed}. */
+  getBeltSpeed(): number {
+    return this.getRollerSpeed();
+  }
+
+  /** Alias for {@link Fixture.setRollerSpeed}. */
+  setBeltSpeed(speed: number): void {
+    this.setRollerSpeed(speed);
+  }
+
+  /**
+   * Get the fixture's desired contact tangent speed. This is the fixture-level
+   * form of {@link Contact.getTangentSpeed}.
+   */
+  getTangentSpeed(): number {
+    return this.getRollerSpeed();
+  }
+
+  /**
+   * Set the fixture's desired contact tangent speed. The engine maps this to
+   * each contact's solver tangent, including the sign required by contact
+   * ordering and surface orientation.
+   */
+  setTangentSpeed(speed: number): void {
+    this.setRollerSpeed(speed);
+  }
+
+  /** Generic alias for {@link Fixture.getRollerSpeed}. */
+  getSpeed(): number {
+    return this.getRollerSpeed();
+  }
+
+  /** Generic alias for {@link Fixture.setRollerSpeed}. */
+  setSpeed(speed: number): void {
+    this.setRollerSpeed(speed);
+  }
+
+  /** @internal Wake this fixture's body and all currently touching partners. */
+  wakeRollerContacts(): void {
+    const body = this.m_body;
+    if (body === null || body === undefined) {
+      return;
+    }
+
+    body.setAwake(true);
+
+    const world = body.m_world;
+    if (world === null || world === undefined) {
+      return;
+    }
+
+    for (let contact = world.getContactList(); contact !== null; contact = contact.getNext()) {
+      const fixtureA = contact.getFixtureA();
+      const fixtureB = contact.getFixtureB();
+      if (fixtureA !== this && fixtureB !== this) {
+        continue;
+      }
+      if (!contact.isTouching()) {
+        continue;
+      }
+
+      const otherFixture = fixtureA === this ? fixtureB : fixtureA;
+      const otherBody = otherFixture?.getBody();
+      if (otherBody !== null && otherBody !== undefined && !otherBody.isStatic()) {
+        otherBody.setAwake(true);
+      }
+    }
   }
 
   /**

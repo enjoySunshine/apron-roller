@@ -960,6 +960,15 @@ declare class Contact {
      */
     getTangentSpeed(): number;
     /**
+     * Copy a fixture-level roller/conveyor speed into this contact's solver
+     * tangent coordinate. The projection keeps the same physical direction when
+     * contact ordering or the edge's vertex order changes. User pre-solve
+     * callbacks run after this synchronization and may override the value.
+     *
+     * @internal
+     */
+    syncFixtureRollerSpeed(touching: boolean): void;
+    /**
      * Called by Update method, and implemented by subclasses.
      */
     evaluate(manifold: Manifold, xfA: TransformValue, xfB: TransformValue): void;
@@ -1914,6 +1923,22 @@ interface FixtureOpt {
      */
     restitution?: number;
     /**
+     * The speed of a powered roller or conveyor surface attached to this
+     * fixture, in meters per second. Positive follows the fixture's surface
+     * direction (for an edge, from `vertex1` to `vertex2`). Friction couples
+     * contacting bodies to this speed. The value is serialized with the
+     * fixture and can be changed after the world has been created.
+     */
+    rollerSpeed?: number;
+    /** Alias for {@link FixtureOpt.rollerSpeed}. */
+    conveyorSpeed?: number;
+    /** Alias for {@link FixtureOpt.rollerSpeed}. */
+    beltSpeed?: number;
+    /** Alias for {@link FixtureOpt.rollerSpeed}; uses contact tangent terminology. */
+    tangentSpeed?: number;
+    /** Generic alias for {@link FixtureOpt.rollerSpeed}. */
+    speed?: number;
+    /**
      * The density, usually in kg/m^2
      */
     density?: number;
@@ -1962,6 +1987,8 @@ declare class Fixture {
     /** @internal */ m_body: Body;
     /** @internal */ m_friction: number;
     /** @internal */ m_restitution: number;
+    /** @internal */ m_rollerSpeed: number;
+    /** @internal */ m_rollerSpeedConfigured: boolean;
     /** @internal */ m_density: number;
     /** @internal */ m_isSensor: boolean;
     /** @internal */ m_filterGroupIndex: number;
@@ -1979,6 +2006,12 @@ declare class Fixture {
     constructor(body: Body, def: FixtureDef);
     constructor(body: Body, shape: Shape, def?: FixtureOpt);
     constructor(body: Body, shape: Shape, density?: number);
+    /**
+     * The powered roller/conveyor speed in meters per second. Assigning to this
+     * property is equivalent to calling {@link Fixture.setRollerSpeed}.
+     */
+    get rollerSpeed(): number;
+    set rollerSpeed(speed: number);
     /** @hidden Re-setup fixture. */
     _reset(): void;
     /** @hidden */
@@ -2050,6 +2083,42 @@ declare class Fixture {
      * existing contacts.
      */
     setRestitution(restitution: number): void;
+    /**
+     * Get the speed of the powered roller or conveyor surface, in meters per
+     * second.
+     */
+    getRollerSpeed(): number;
+    /**
+     * Set the speed of the powered roller or conveyor surface, in meters per
+     * second. A non-zero speed wakes sleeping bodies that are touching this
+     * fixture so the new drive takes effect on the next simulation step.
+     */
+    setRollerSpeed(speed: number): void;
+    /** Alias for {@link Fixture.getRollerSpeed}. */
+    getConveyorSpeed(): number;
+    /** Alias for {@link Fixture.setRollerSpeed}. */
+    setConveyorSpeed(speed: number): void;
+    /** Alias for {@link Fixture.getRollerSpeed}. */
+    getBeltSpeed(): number;
+    /** Alias for {@link Fixture.setRollerSpeed}. */
+    setBeltSpeed(speed: number): void;
+    /**
+     * Get the fixture's desired contact tangent speed. This is the fixture-level
+     * form of {@link Contact.getTangentSpeed}.
+     */
+    getTangentSpeed(): number;
+    /**
+     * Set the fixture's desired contact tangent speed. The engine maps this to
+     * each contact's solver tangent, including the sign required by contact
+     * ordering and surface orientation.
+     */
+    setTangentSpeed(speed: number): void;
+    /** Generic alias for {@link Fixture.getRollerSpeed}. */
+    getSpeed(): number;
+    /** Generic alias for {@link Fixture.setRollerSpeed}. */
+    setSpeed(speed: number): void;
+    /** @internal Wake this fixture's body and all currently touching partners. */
+    wakeRollerContacts(): void;
     /**
      * Test a point in world coordinates for containment in this fixture.
      */
@@ -2486,6 +2555,13 @@ declare class World {
      * Removes old non-overlapping contacts, applies filters and updates contacts.
      */
     updateContacts(): void;
+    /**
+     * Wake a sleeping contact when one of its fixtures carries a non-zero
+     * roller speed. Returns true when the contact should still be updated.
+     *
+     * @internal
+     */
+    private wakePoweredContact;
     /** @internal */
     destroyContact(contact: Contact): void;
     /**

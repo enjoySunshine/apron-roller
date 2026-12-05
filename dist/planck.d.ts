@@ -977,6 +977,22 @@ interface FixtureOpt {
      */
     restitution?: number;
     /**
+     * The speed of a powered roller or conveyor surface attached to this
+     * fixture, in meters per second. Positive follows the fixture's surface
+     * direction (for an edge, from `vertex1` to `vertex2`). Friction couples
+     * contacting bodies to this speed. The value is serialized with the
+     * fixture and can be changed after the world has been created.
+     */
+    rollerSpeed?: number;
+    /** Alias for {@link FixtureOpt.rollerSpeed}. */
+    conveyorSpeed?: number;
+    /** Alias for {@link FixtureOpt.rollerSpeed}. */
+    beltSpeed?: number;
+    /** Alias for {@link FixtureOpt.rollerSpeed}; uses contact tangent terminology. */
+    tangentSpeed?: number;
+    /** Generic alias for {@link FixtureOpt.rollerSpeed}. */
+    speed?: number;
+    /**
      * The density, usually in kg/m^2
      */
     density?: number;
@@ -1029,6 +1045,12 @@ declare class Fixture {
     constructor(body: Body, def: FixtureDef);
     constructor(body: Body, shape: Shape, def?: FixtureOpt);
     constructor(body: Body, shape: Shape, density?: number);
+    /**
+     * The powered roller/conveyor speed in meters per second. Assigning to this
+     * property is equivalent to calling {@link Fixture.setRollerSpeed}.
+     */
+    get rollerSpeed(): number;
+    set rollerSpeed(speed: number);
     /** @hidden Re-setup fixture. */
     _reset(): void;
     /** @hidden */
@@ -1100,6 +1122,40 @@ declare class Fixture {
      * existing contacts.
      */
     setRestitution(restitution: number): void;
+    /**
+     * Get the speed of the powered roller or conveyor surface, in meters per
+     * second.
+     */
+    getRollerSpeed(): number;
+    /**
+     * Set the speed of the powered roller or conveyor surface, in meters per
+     * second. A non-zero speed wakes sleeping bodies that are touching this
+     * fixture so the new drive takes effect on the next simulation step.
+     */
+    setRollerSpeed(speed: number): void;
+    /** Alias for {@link Fixture.getRollerSpeed}. */
+    getConveyorSpeed(): number;
+    /** Alias for {@link Fixture.setRollerSpeed}. */
+    setConveyorSpeed(speed: number): void;
+    /** Alias for {@link Fixture.getRollerSpeed}. */
+    getBeltSpeed(): number;
+    /** Alias for {@link Fixture.setRollerSpeed}. */
+    setBeltSpeed(speed: number): void;
+    /**
+     * Get the fixture's desired contact tangent speed. This is the fixture-level
+     * form of {@link Contact.getTangentSpeed}.
+     */
+    getTangentSpeed(): number;
+    /**
+     * Set the fixture's desired contact tangent speed. The engine maps this to
+     * each contact's solver tangent, including the sign required by contact
+     * ordering and surface orientation.
+     */
+    setTangentSpeed(speed: number): void;
+    /** Generic alias for {@link Fixture.getRollerSpeed}. */
+    getSpeed(): number;
+    /** Generic alias for {@link Fixture.setRollerSpeed}. */
+    setSpeed(speed: number): void;
     /**
      * Test a point in world coordinates for containment in this fixture.
      */

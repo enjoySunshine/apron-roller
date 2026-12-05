@@ -9,7 +9,7 @@
 
 import * as matrix from "../common/Matrix";
 import { ShapeType } from "../collision/Shape";
-import { clamp } from "../common/Math";
+import { clamp, EPSILON } from "../common/Math";
 import { TransformValue } from "../common/Transform";
 import { Mat22 } from "../common/Mat22";
 import { SettingsInternal as Settings } from "../Settings";
@@ -142,6 +142,7 @@ export class VelocityConstraintPoint {
 /** @internal */ const P1 = matrix.vec2(0, 0);
 /** @internal */ const P2 = matrix.vec2(0, 0);
 /** @internal */ const temp = matrix.vec2(0, 0);
+/** @internal */ const rollerDirection = matrix.vec2(0, 0);
 
 /**
  * The class manages contact between two shapes. A contact exists for each
@@ -507,6 +508,77 @@ export class Contact {
   }
 
   /**
+   * Copy a fixture-level roller/conveyor speed into this contact's solver
+   * tangent coordinate. The projection keeps the same physical direction when
+   * contact ordering or the edge's vertex order changes. User pre-solve
+   * callbacks run after this synchronization and may override the value.
+   *
+   * @internal
+   */
+  syncFixtureRollerSpeed(touching: boolean): void {
+    if (!touching || this.m_manifold.pointCount === 0) {
+      return;
+    }
+
+    const fixtureA = this.m_fixtureA;
+    const fixtureB = this.m_fixtureB;
+    if (fixtureA === null || fixtureB === null) {
+      return;
+    }
+
+    let rollerFixture: Fixture | null = null;
+    if (fixtureA.m_rollerSpeedConfigured) {
+      rollerFixture = fixtureA;
+    } else if (fixtureB.m_rollerSpeedConfigured) {
+      rollerFixture = fixtureB;
+    }
+    if (rollerFixture === null) {
+      return;
+    }
+
+    const rollerSpeed = rollerFixture.m_rollerSpeed;
+    const rollerBody = rollerFixture.m_body;
+    const rollerShape = rollerFixture.m_shape;
+    const bodyA = fixtureA.m_body;
+    const bodyB = fixtureB.m_body;
+    if (rollerBody === null || rollerShape === null || bodyA === null || bodyB === null) {
+      return;
+    }
+
+    // For an edge, use its authored vertex direction. Other fixtures use their
+    // local +X axis, which is the usual surface direction for box rollers.
+    matrix.setVec2(rollerDirection, 1.0, 0.0);
+    if (rollerShape.m_type === "edge") {
+      const edgeShape = rollerShape as unknown as {
+        m_vertex1: { x: number; y: number };
+        m_vertex2: { x: number; y: number };
+      };
+      matrix.subVec2(rollerDirection, edgeShape.m_vertex2, edgeShape.m_vertex1);
+      if (matrix.lengthSqrVec2(rollerDirection) > EPSILON * EPSILON) {
+        matrix.normalizeVec2(rollerDirection);
+      } else {
+        matrix.setVec2(rollerDirection, 1.0, 0.0);
+      }
+    }
+    matrix.copyVec2(temp, rollerDirection);
+    matrix.rotVec2(rollerDirection, rollerBody.m_xf.q, temp);
+
+    worldManifold.recycle();
+    this.m_manifold.getWorldManifold(
+      worldManifold,
+      bodyA.m_xf,
+      fixtureA.m_shape.m_radius,
+      bodyB.m_xf,
+      fixtureB.m_shape.m_radius,
+    );
+
+    // The solver tangent is rotateClockwise(normal) = (n.y, -n.x).
+    matrix.crossVec2Num(tangent, worldManifold.normal, 1.0);
+    const alignment = matrix.dotVec2(rollerDirection, tangent);
+    this.m_tangentSpeed = rollerSpeed * alignment;
+  }
+
+  /**
    * Called by Update method, and implemented by subclasses.
    */
   evaluate(manifold: Manifold, xfA: TransformValue, xfB: TransformValue): void {
@@ -594,6 +666,8 @@ export class Contact {
         bodyB.setAwake(true);
       }
     }
+
+    this.syncFixtureRollerSpeed(touching);
 
     this.m_touchingFlag = touching;
 
